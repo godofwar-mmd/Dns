@@ -6,12 +6,18 @@ import java.net.InetAddress
 
 data class Server(val name: String, val ip: String, val ip2: String = "", val custom: Boolean = false)
 
+/** Unfiltered public resolvers: name, primary, secondary. */
 val SERVERS = listOf(
-    Server("Cloudflare", "1.1.1.1"),
-    Server("Google", "8.8.8.8"),
-    Server("Quad9", "9.9.9.9"),
-    Server("OpenDNS", "208.67.222.222"),
-    Server("AdGuard", "94.140.14.14")
+    Server("Cloudflare", "1.1.1.1", "1.0.0.1"),
+    Server("Google", "8.8.8.8", "8.8.4.4"),
+    Server("Quad9", "9.9.9.9", "149.112.112.112"),
+    Server("OpenDNS", "208.67.222.222", "208.67.220.220"),
+    Server("Control D", "76.76.2.0", "76.76.10.0"),
+    Server("DNS.SB", "185.222.222.222", "45.11.45.11"),
+    Server("Yandex", "77.88.8.8", "77.88.8.1"),
+    Server("Level3", "4.2.2.1", "4.2.2.2"),
+    Server("Comodo", "8.26.56.26", "8.20.247.20"),
+    Server("Verisign", "64.6.64.6", "64.6.65.6")
 )
 
 /** Time in ms for one real DNS query (A record of google.com), or null on failure. */

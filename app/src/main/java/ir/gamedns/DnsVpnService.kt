@@ -30,7 +30,7 @@ class DnsVpnService : VpnService() {
                     .addDnsServer("10.111.222.2").addRoute("10.111.222.2", 32)
                     .allowFamily(OsConstants.AF_INET6).establish()
             } catch (e: Exception) { null }
-            if (t != null) { tun = t; running = true; deadline = SystemClock.elapsedRealtime() + SESSION_MS; connected = true; loop(t) }
+            if (t != null) { tun = t; running = true; since = SystemClock.elapsedRealtime(); connected = true; loop(t) }
         }
         return START_NOT_STICKY
     }
@@ -42,7 +42,6 @@ class DnsVpnService : VpnService() {
         val poll = arrayOf(StructPollfd().apply { fd = t.fileDescriptor; events = OsConstants.POLLIN.toShort() })
         try {
             while (running && tun === t) {
-                if (SystemClock.elapsedRealtime() >= deadline) { close(); stopSelf(); break }
                 if (Os.poll(poll, 300) <= 0) continue
                 val n = input.read(buf)
                 if (n < 28 || (buf[0].toInt() shr 4) != 4 || buf[9].toInt() != 17) continue
@@ -159,8 +158,7 @@ class DnsVpnService : VpnService() {
     override fun onDestroy() { close(); pool.shutdown() }
 
     companion object {
-        const val SESSION_MS = 90 * 60 * 1000L
-        @Volatile var deadline = 0L
+        @Volatile var since = 0L
         @Volatile var connected = false
         @Volatile var locked = false
         @Volatile var name = ""

@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private fun profiles() = listOf(
         Profile("هوشمند", "دو سرور برتر هم‌زمان", emptyList()),
         Profile("گیمینگ", "Cloudflare و Google", listOf("1.1.1.1", "8.8.8.8")),
+        *SERVERS.map { Profile(it.name, "عمومی", listOf(it.ip, it.ip2)) }.toTypedArray(),
         Profile("الکترو", "رفع محدودیت", listOf("78.157.42.100", "78.157.42.101")),
         Profile("شکن", "رفع محدودیت", listOf("178.22.122.100", "185.51.200.2")),
         Profile("رادار گیم", "فقط اینترنت ایران", listOf("10.202.10.10", "10.202.10.11")),
@@ -49,10 +50,10 @@ class MainActivity : Activity() {
     private fun add(v: View, height: Int = -2) =
         body.addView(v, LinearLayout.LayoutParams(-1, height).apply { topMargin = dp(10) })
 
-    private fun card(text: String, edge: Int = CARD, onClick: (() -> Unit)? = null) = TextView(this).apply {
+    private fun card(text: String, edge: Int = VIOLET, face: Int = CARD, onClick: (() -> Unit)? = null) = TextView(this).apply {
         this.text = text; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        setPadding(dp(12), dp(14), dp(12), dp(14))
-        background = GradientDrawable().apply { setColor(CARD); cornerRadius = dp(14).toFloat(); setStroke(dp(1), edge) }
+        setPadding(dp(12), dp(14), dp(12), dp(20))
+        background = d3(face, edge)
         if (onClick != null) setOnClickListener { onClick() }
     }
 
@@ -66,7 +67,7 @@ class MainActivity : Activity() {
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
-            fitsSystemWindows = true; setBackgroundColor(BG)
+            fitsSystemWindows = true; background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(34, 22, 78), BG, BG))
             addView(ScrollView(context).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(nav)
         })
@@ -77,7 +78,11 @@ class MainActivity : Activity() {
 
     private fun render() {
         body.removeAllViews()
-        add(card("KORA DNS").apply { setTextColor(CYAN); textSize = 24f })
+        add(LinearLayout(this).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(16)); background = d3(CARD, CYAN)
+            addView(ImageView(context).apply { setImageResource(R.drawable.logo) }, LinearLayout.LayoutParams(dp(52), dp(52)))
+            addView(TextView(context).apply { text = "  KORA DNS"; textSize = 28f; setTextColor(CYAN); setShadowLayer(20f, 0f, 0f, CYAN) })
+        })
         val on = DnsVpnService.connected
         shownOn = on
         val stats = DnsVpnService
@@ -89,9 +94,9 @@ class MainActivity : Activity() {
                     setOnClickListener { if (!busy) toggle() }
                 }, dp(270))
                 pair(card("پروفایل\n${if (on) stats.name else chosen}") { tab = 1; render() }, card("پاسخ DNS\n$avg"))
-                val left = ((stats.deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0) + 59999) / 60000
-                pair(card("زمان باقی‌مانده\n${if (on) "$left دقیقه" else "-"}"), card("جواب از حافظه\n${stats.cached}"))
-                add(card(if (stats.locked) "قفل DNS: روشن (یک سرور ثابت)" else "قفل DNS: خاموش", if (stats.locked) CYAN else CARD) {
+                val mins = (android.os.SystemClock.elapsedRealtime() - stats.since) / 60000
+                pair(card("مدت اتصال\n${if (on) "$mins دقیقه" else "-"}"), card("جواب از حافظه\n${stats.cached}"))
+                add(card(if (stats.locked) "🔒 قفل DNS: روشن (یک سرور ثابت)" else "🔓 قفل DNS: خاموش", if (stats.locked) CYAN else VIOLET) {
                     stats.locked = !stats.locked
                     if (DnsVpnService.connected) profiles().find { it.name == stats.name }?.let { go(it) }
                     handler.postDelayed({ render() }, 200)
@@ -104,7 +109,7 @@ class MainActivity : Activity() {
                 for (p in profiles()) {
                     val ms = p.ips.mapNotNull { pings[it] }.minOrNull()
                     val selected = chosen == p.name
-                    val v = card("${p.name}  ${ms?.let { "$it ms" } ?: ""}\n${p.note}", if (selected) CYAN else CARD) {
+                    val v = card("${p.name}  ${ms?.let { "$it ms" } ?: ""}\n${p.note}", if (selected) CYAN else VIOLET, if (selected) Color.rgb(30, 70, 110) else CARD) {
                         chosen = p.name
                         if (DnsVpnService.connected && !busy) go(p)
                         render()
@@ -129,7 +134,9 @@ class MainActivity : Activity() {
         busy = true; render()
         val ips = (SERVERS.map { it.ip } + profiles().flatMap { it.ips }).distinct()
         thread {
-            val result = ips.map { it to test(it) }
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(12)
+            val result = ips.map { ip -> ip to pool.submit<Long?> { test(ip) } }.map { it.first to it.second.get() }
+            pool.shutdown()
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 result.forEach { pings[it.first] = it.second }
@@ -150,7 +157,7 @@ class MainActivity : Activity() {
     private fun toggle() {
         if (DnsVpnService.connected) {
             startService(Intent(this, DnsVpnService::class.java))
-            handler.postDelayed({ render(); showDisconnectAd(this) }, 400)
+            handler.postDelayed({ render() }, 400)
         } else testAll {
             pending = profiles().find { it.name == chosen } ?: profiles()[0]
             val ask = VpnService.prepare(this)
@@ -162,7 +169,7 @@ class MainActivity : Activity() {
         if (resultCode == RESULT_OK) connect()
     }
 
-    private fun connect() { val p = pending ?: return; askJoin { showRewardedAd(this) { go(p) } } }
+    private fun connect() { val p = pending ?: return; askJoin { go(p) } }
 
     /** Invites the user to the channel on the first 25 connections; never required. */
     private fun askJoin(next: () -> Unit) {
@@ -170,12 +177,37 @@ class MainActivity : Activity() {
         val count = prefs.getInt("count", 0)
         if (count >= 25) return next()
         prefs.edit().putInt("count", count + 1).apply()
-        AlertDialog.Builder(this).setTitle("کانال Persian Game")
-            .setMessage("برای خبرها و آموزش‌ها عضو کانال ما شو.")
-            .setPositiveButton("عضویت") { _, _ -> next(); open("https://t.me/persiangame_fa") }
-            .setNegativeButton("بعداً") { _, _ -> next() }
-            .setCancelable(false).show()
+        val d = android.app.Dialog(this)
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(20), dp(20), dp(20), dp(28)); background = d3(Color.rgb(48, 36, 100), CYAN)
+        }
+        box.addView(ImageView(this).apply { setImageResource(R.drawable.logo) }, LinearLayout.LayoutParams(-1, dp(96)))
+        box.addView(card("به خانواده‌ی Persian Game بپیوند!\nخبرها، آموزش‌ها و پیشنهادهای ویژه").apply { background = null; textSize = 18f })
+        box.addView(card("عضویت در کانال", CYAN, Color.rgb(0, 140, 190)) { d.dismiss(); next(); open("https://t.me/persiangame_fa") })
+        box.addView(card("بعداً") { d.dismiss(); next() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        d.setContentView(box, android.view.ViewGroup.LayoutParams(dp(300), -2))
+        d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        d.setCancelable(false); d.show()
+        box.scaleX = 0.6f; box.scaleY = 0.6f; box.rotationX = 35f
+        box.animate().scaleX(1f).scaleY(1f).rotationX(0f).setDuration(450)
+            .setInterpolator(android.view.animation.OvershootInterpolator()).start()
     }
+
+    /** Raised 3D block: a dark base under a gradient face; it sinks while pressed. */
+    private fun d3(face: Int, edge: Int): android.graphics.drawable.Drawable {
+        fun layer(c: Int) = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(c, shade(c, 0.75f))).apply { cornerRadius = dp(16).toFloat() }
+        fun block(top: Int, depth: Int) = android.graphics.drawable.LayerDrawable(arrayOf(layer(shade(edge, 0.45f)), layer(face).apply { setStroke(dp(1), edge) })).apply {
+            setLayerInset(0, 0, top, 0, 0); setLayerInset(1, 0, top, 0, depth)
+        }
+        return android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), block(dp(4), dp(2)))
+            addState(intArrayOf(), block(0, dp(6)))
+        }
+    }
+
+    private fun shade(c: Int, f: Float) = Color.rgb((Color.red(c) * f).toInt(), (Color.green(c) * f).toInt(), (Color.blue(c) * f).toInt())
 
     private fun open(url: String) {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
