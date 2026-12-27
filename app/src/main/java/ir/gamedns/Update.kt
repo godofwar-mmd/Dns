@@ -11,7 +11,7 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 /** Put your Worker address here. */
-private const val VERSION_URL = "https://kora-version.wolf-id-clashroyale.workers.dev/"
+
 
 /** Blocks retired versions. If the server is unreachable, the last saved answer is used. */
 fun checkUpdate(a: Activity) {
@@ -33,7 +33,7 @@ fun checkUpdate(a: Activity) {
     block()
     thread {
         try {
-            val c = URL(VERSION_URL).openConnection() as HttpURLConnection
+            val c = URL(Secret.versionUrl).openConnection() as HttpURLConnection
             c.connectTimeout = 4000; c.readTimeout = 4000
             val json = JSONObject(c.inputStream.bufferedReader().readText())
             prefs.edit().putInt("min", json.getInt("min")).putString("url", json.getString("url")).apply()

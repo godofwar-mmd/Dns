@@ -124,7 +124,7 @@ class MainActivity : Activity() {
                     handler.postDelayed({ render() }, 200)
                 }
                 if (on) add(card("سرور فعال: ${stats.upstreams.joinToString("  ")}"))
-                pair(card("کانال تلگرام", VIOLET) { open("https://t.me/persiangame_fa") }, card("خرید DNS خصوصی", VIOLET) { openBot() })
+                pair(card("کانال تلگرام", VIOLET) { open(Secret.channel) }, card("خرید DNS خصوصی", VIOLET) { openBot() })
             }
             1 -> {
                 add(card(if (busy) "در حال تست…" else "تست پینگ") { if (!busy) testAll {} })
@@ -207,7 +207,7 @@ class MainActivity : Activity() {
         }
         box.addView(ImageView(this).apply { setImageResource(R.drawable.logo) }, LinearLayout.LayoutParams(-1, dp(96)))
         box.addView(card("به خانواده‌ی Persian Game بپیوند!\nخبرها، آموزش‌ها و پیشنهادهای ویژه").apply { background = null; textSize = 18f })
-        box.addView(card("عضویت در کانال", CYAN, Color.rgb(0, 140, 190)) { d.dismiss(); next(); open("https://t.me/persiangame_fa") })
+        box.addView(card("عضویت در کانال", CYAN, Color.rgb(0, 140, 190)) { d.dismiss(); next(); open(Secret.channel) })
         box.addView(card("بعداً") { d.dismiss(); next() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         d.setContentView(box, android.view.ViewGroup.LayoutParams(dp(300), -2))
         d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
@@ -230,8 +230,8 @@ class MainActivity : Activity() {
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
 
     private fun openBot() {
-        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/persiangame_store_bot"))) }
-        catch (e: Exception) { toast("آیدی ربات: @persiangame_store_bot") }
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Secret.bot))) }
+        catch (e: Exception) { toast("آیدی ربات: " + Secret.bot.substringAfterLast("/")) }
     }
 
     private fun addDialog() {
