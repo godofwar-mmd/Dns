@@ -11,7 +11,7 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 /** Put your Worker address here. */
-private const val VERSION_URL = "https://CHANGE-ME.workers.dev"
+private const val VERSION_URL = "https://kora-version.wolf-id-clashroyale.workers.dev/"
 
 /** Blocks retired versions. If the server is unreachable, the last saved answer is used. */
 fun checkUpdate(a: Activity) {
