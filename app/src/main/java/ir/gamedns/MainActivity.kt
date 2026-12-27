@@ -23,6 +23,7 @@ class Profile(val name: String, val note: String, val ips: List<String>)   // em
 class MainActivity : Activity() {
     private lateinit var body: LinearLayout
     private var tab = 0
+    private lateinit var nav: NavBar
     private var chosen = "هوشمند"
     private var busy = false
     private var shownOn = false
@@ -50,26 +51,38 @@ class MainActivity : Activity() {
     private fun add(v: View, height: Int = -2) =
         body.addView(v, LinearLayout.LayoutParams(-1, height).apply { topMargin = dp(10) })
 
+    private fun glass(fill: Int, stroke: Int, radius: Int = 22) = GradientDrawable().apply {
+        setColor(fill); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), stroke)
+    }
+
     private fun card(text: String, edge: Int = VIOLET, face: Int = CARD, onClick: (() -> Unit)? = null) = TextView(this).apply {
-        this.text = text; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        setPadding(dp(12), dp(14), dp(12), dp(20))
-        background = d3(face, edge)
-        if (onClick != null) setOnClickListener { onClick() }
+        this.text = text; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        setPadding(dp(14), dp(16), dp(14), dp(16)); setLineSpacing(dp(4).toFloat(), 1f)
+        val shape = glass(if (face == CARD) Color.argb(24, 255, 255, 255) else face,
+            if (edge == VIOLET) Color.argb(40, 255, 255, 255) else edge)
+        if (onClick == null) background = shape else {
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), shape, null)
+            setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); onClick() }
+            setOnTouchListener { v, e ->
+                val down = e.action == android.view.MotionEvent.ACTION_DOWN
+                if (down || e.action == android.view.MotionEvent.ACTION_UP || e.action == android.view.MotionEvent.ACTION_CANCEL)
+                    v.animate().scaleX(if (down) 0.96f else 1f).scaleY(if (down) 0.96f else 1f).setDuration(120).start()
+                false
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         checkUpdate(this)
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(18)) }
-        val nav = LinearLayout(this)
-        listOf("خانه", "سرورها", "آمار").forEachIndexed { i, t ->
-            nav.addView(card(t) { tab = i; render() }, LinearLayout.LayoutParams(0, -2, 1f))
-        }
+        nav = NavBar(this) { tab = it; render() }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
-            fitsSystemWindows = true; background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(34, 22, 78), BG, BG))
-            addView(ScrollView(context).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(nav)
+            fitsSystemWindows = true
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(38, 24, 84), BG, Color.rgb(8, 36, 52)))
+            addView(ScrollView(context).apply { addView(body); isVerticalScrollBarEnabled = false }, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(nav, LinearLayout.LayoutParams(-1, dp(68)).apply { setMargins(dp(20), dp(6), dp(20), dp(14)) })
         })
     }
 
@@ -78,11 +91,13 @@ class MainActivity : Activity() {
 
     private fun render() {
         body.removeAllViews()
-        add(LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(16)); background = d3(CARD, CYAN)
-            addView(ImageView(context).apply { setImageResource(R.drawable.logo) }, LinearLayout.LayoutParams(dp(52), dp(52)))
-            addView(TextView(context).apply { text = "  KORA DNS"; textSize = 28f; setTextColor(CYAN); setShadowLayer(20f, 0f, 0f, CYAN) })
-        })
+        nav.current = tab
+        val live = DnsVpnService.connected
+        body.addView(TextView(this).apply {
+            text = if (live) "🟢  KORA • ${DnsVpnService.name}" else "⚪  KORA • قطع"
+            textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(dp(22), dp(10), dp(22), dp(10)); background = glass(Color.BLACK, Color.argb(50, 255, 255, 255), 30)
+        }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(6) })
         val on = DnsVpnService.connected
         shownOn = on
         val stats = DnsVpnService
@@ -96,11 +111,18 @@ class MainActivity : Activity() {
                 pair(card("پروفایل\n${if (on) stats.name else chosen}") { tab = 1; render() }, card("پاسخ DNS\n$avg"))
                 val mins = (android.os.SystemClock.elapsedRealtime() - stats.since) / 60000
                 pair(card("مدت اتصال\n${if (on) "$mins دقیقه" else "-"}"), card("جواب از حافظه\n${stats.cached}"))
-                add(card(if (stats.locked) "🔒 قفل DNS: روشن (یک سرور ثابت)" else "🔓 قفل DNS: خاموش", if (stats.locked) CYAN else VIOLET) {
+                val row = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14))
+                    background = glass(Color.argb(24, 255, 255, 255), Color.argb(40, 255, 255, 255))
+                    addView(TextView(context).apply { text = "قفل DNS\nیک سرور ثابت"; textSize = 15f; setTextColor(Color.WHITE) }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(Toggle(context, stats.locked), LinearLayout.LayoutParams(dp(52), dp(30)))
+                }
+                add(row)
+                row.setOnClickListener {
                     stats.locked = !stats.locked
                     if (DnsVpnService.connected) profiles().find { it.name == stats.name }?.let { go(it) }
                     handler.postDelayed({ render() }, 200)
-                })
+                }
                 if (on) add(card("سرور فعال: ${stats.upstreams.joinToString("  ")}"))
                 pair(card("کانال تلگرام", VIOLET) { open("https://t.me/persiangame_fa") }, card("خرید DNS خصوصی", VIOLET) { openBot() })
             }
@@ -181,7 +203,7 @@ class MainActivity : Activity() {
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(20), dp(20), dp(20), dp(28)); background = d3(Color.rgb(48, 36, 100), CYAN)
+            setPadding(dp(20), dp(20), dp(20), dp(28)); background = glass(Color.rgb(36, 34, 64), CYAN, 30)
         }
         box.addView(ImageView(this).apply { setImageResource(R.drawable.logo) }, LinearLayout.LayoutParams(-1, dp(96)))
         box.addView(card("به خانواده‌ی Persian Game بپیوند!\nخبرها، آموزش‌ها و پیشنهادهای ویژه").apply { background = null; textSize = 18f })
@@ -194,20 +216,6 @@ class MainActivity : Activity() {
         box.animate().scaleX(1f).scaleY(1f).rotationX(0f).setDuration(450)
             .setInterpolator(android.view.animation.OvershootInterpolator()).start()
     }
-
-    /** Raised 3D block: a dark base under a gradient face; it sinks while pressed. */
-    private fun d3(face: Int, edge: Int): android.graphics.drawable.Drawable {
-        fun layer(c: Int) = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(c, shade(c, 0.75f))).apply { cornerRadius = dp(16).toFloat() }
-        fun block(top: Int, depth: Int) = android.graphics.drawable.LayerDrawable(arrayOf(layer(shade(edge, 0.45f)), layer(face).apply { setStroke(dp(1), edge) })).apply {
-            setLayerInset(0, 0, top, 0, 0); setLayerInset(1, 0, top, 0, depth)
-        }
-        return android.graphics.drawable.StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), block(dp(4), dp(2)))
-            addState(intArrayOf(), block(0, dp(6)))
-        }
-    }
-
-    private fun shade(c: Int, f: Float) = Color.rgb((Color.red(c) * f).toInt(), (Color.green(c) * f).toInt(), (Color.blue(c) * f).toInt())
 
     private fun open(url: String) {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
